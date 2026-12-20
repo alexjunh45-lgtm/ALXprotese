@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">LabPrótese</string>
+    <string name="cd_app_logo">Logo do LabPrótese</string>
+    <string name="cd_alerts">Central de alertas</string>
+    <string name="cd_settings">Perfil e configurações</string>
+    <string name="cd_add_order">Novo pedido</string>
+    <string name="cd_add_client">Novo cliente</string>
+    <string name="cd_add_expense">Nova despesa</string>
+    <string name="cd_back">Voltar</string>
+    <string name="cd_close">Fechar</string>
+    <string name="cd_search">Pesquisar</string>
+    <string name="cd_clear_search">Limpar pesquisa</string>
+    <string name="cd_print_note">Imprimir nota de serviço</string>
+    <string name="cd_share_note">Compartilhar nota de serviço</string>
+    <string name="cd_edit">Editar</string>
+    <string name="cd_delete">Excluir</string>
+    <string name="nav_dashboard">Início</string>
+    <string name="nav_orders">Pedidos</string>
+    <string name="nav_clients">Clientes</string>
+    <string name="nav_finance">Financeiro</string>
+    <string name="nav_reports">Relatórios</string>
+    <string name="auth_title">LabPrótese</string>
+    <string name="auth_subtitle">Sua gestão pessoal de prótese dentária — simples, rápida e segura na nuvem.</string>
+    <string name="auth_sign_in_google">Entrar com Google</string>
+    <string name="auth_no_subscription">Uso pessoal · Sem planos ou assinaturas</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "LabPrótese",
+  "description": "Gestão pessoal e intuitiva de laboratório de prótese dentária: dashboard, clientes, pedidos, agenda de produção, entregas, financeiro e relatórios.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

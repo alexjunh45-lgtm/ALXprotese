@@ -1,0 +1,207 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.labName is string && data.labName.size() >= 1 && data.labName.size() <= 100 &&
+        isOptionalString(data, 'email', 160) &&
+        data.dailyGoalMinutes is int && data.dailyGoalMinutes >= 60 && data.dailyGoalMinutes <= 1440 &&
+        data.commissionPercent is int && data.commissionPercent >= 0 && data.commissionPercent <= 100 &&
+        data.nextOrderSeq is int && data.nextOrderSeq >= 1 && data.nextOrderSeq <= 9999999 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidClient(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isOptionalString(data, 'contactName', 100) &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'email', 160) &&
+        isOptionalString(data, 'address', 200) &&
+        isOptionalString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrder(data) {
+      return data.fichaCode is string && data.fichaCode.size() >= 1 && data.fichaCode.size() <= 30 &&
+        isOptionalString(data, 'clientId', 128) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 120 &&
+        data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 100 &&
+        isOptionalString(data, 'toothShade', 40) &&
+        data.stage in ['RECEBIDO', 'MODELAGEM', 'ESCULTURA', 'ACABAMENTO', 'PRONTO', 'ENTREGUE'] &&
+        data.status in ['ABERTO', 'EM_PRODUCAO', 'CONCLUIDO', 'FATURADO'] &&
+        data.valueCents is int && data.valueCents >= 0 && data.valueCents <= 100000000 &&
+        data.paid is bool &&
+        isOptionalString(data, 'collaboratorName', 80) &&
+        isIsoDate(data.dueDateIso) &&
+        isOptionalString(data, 'dueTime', 10) &&
+        (!('completedDateIso' in data) || (data.completedDateIso is string && (data.completedDateIso == '' || isIsoDate(data.completedDateIso)))) &&
+        isOptionalString(data, 'notes', 600) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidScheduleEntry(data) {
+      return data.collaboratorName is string && data.collaboratorName.size() >= 1 && data.collaboratorName.size() <= 80 &&
+        isIsoDate(data.dateIso) &&
+        data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 &&
+        isOptionalString(data, 'notes', 300) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExpense(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.category in ['MATERIAL', 'EQUIPAMENTO', 'FIXO', 'ENTREGA', 'OUTROS'] &&
+        data.amountCents is int && data.amountCents >= 0 && data.amountCents <= 100000000 &&
+        isIsoDate(data.dueDateIso) &&
+        data.paid is bool &&
+        isOptionalString(data, 'notes', 400) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // User profile document
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'labName', 'dailyGoalMinutes', 'commissionPercent', 'nextOrderSeq', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'labName', 'email', 'dailyGoalMinutes', 'commissionPercent', 'nextOrderSeq', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'labName', 'email', 'dailyGoalMinutes', 'commissionPercent', 'nextOrderSeq', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Clients subcollection
+      match /clients/{clientId} {
+        allow get: if isOwner(userId) && isValidId(clientId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(clientId) &&
+          incoming().keys().hasAll(['name', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['name', 'contactName', 'phone', 'email', 'address', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidClient(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(clientId) &&
+          isValidClient(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'contactName', 'phone', 'email', 'address', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(clientId);
+      }
+
+      // Orders subcollection
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(orderId) &&
+          incoming().keys().hasAll(['fichaCode', 'clientName', 'patientName', 'serviceType', 'stage', 'status', 'valueCents', 'paid', 'dueDateIso', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['fichaCode', 'clientId', 'clientName', 'patientName', 'serviceType', 'toothShade', 'stage', 'status', 'valueCents', 'paid', 'collaboratorName', 'dueDateIso', 'dueTime', 'completedDateIso', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidOrder(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(orderId) &&
+          isValidOrder(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['fichaCode', 'clientId', 'clientName', 'patientName', 'serviceType', 'toothShade', 'stage', 'status', 'valueCents', 'paid', 'collaboratorName', 'dueDateIso', 'dueTime', 'completedDateIso', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(orderId);
+      }
+
+      // Production schedule logs
+      match /schedule/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(entryId) &&
+          incoming().keys().hasAll(['collaboratorName', 'dateIso', 'minutes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['collaboratorName', 'dateIso', 'minutes', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidScheduleEntry(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(entryId) &&
+          isValidScheduleEntry(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['collaboratorName', 'dateIso', 'minutes', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      // Expenses / Accounts payable
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(expenseId) &&
+          incoming().keys().hasAll(['title', 'category', 'amountCents', 'dueDateIso', 'paid', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['title', 'category', 'amountCents', 'dueDateIso', 'paid', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidExpense(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(expenseId) &&
+          isValidExpense(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amountCents', 'dueDateIso', 'paid', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+    }
+  }
+}
